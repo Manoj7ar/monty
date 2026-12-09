@@ -465,8 +465,7 @@ impl<'h> PyTrait<'h> for HeapObjectRead<'h, Time> {
     fn py_cmp(&self, other: &Self, vm: &mut VM<'h>) -> RunResult<CmpOrder> {
         let (a, b) = (self.get(vm.heap), other.get(vm.heap));
         if a.tzinfo.is_some() != b.tzinfo.is_some() {
-            // CPython raises `TypeError` rather than ordering aware against naive.
-            return Ok(CmpOrder::Incomparable);
+            return Err(ExcType::type_error_naive_aware("compare", "times"));
         }
         let (a_micros, b_micros) = (
             a.adjusted_micros(attached_offset(a, vm.heap)),

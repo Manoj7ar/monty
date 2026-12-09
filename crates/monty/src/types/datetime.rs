@@ -711,15 +711,15 @@ fn offset_datetime(datetime: &DateTime, delta: SignedDuration, heap: &mut HeapRe
 
 /// `datetime - datetime` returns a timedelta with the difference.
 ///
-/// Both datetimes must be either aware or naive; mixing returns `None`.
-pub(crate) fn py_sub_datetime(a: &DateTime, b: &DateTime, heap: &mut HeapReader<'_>) -> Option<Value> {
+/// Both datetimes must be either aware or naive; mixing raises CPython's `TypeError`.
+pub(crate) fn py_sub_datetime(a: &DateTime, b: &DateTime, heap: &mut HeapReader<'_>) -> RunResult<Option<Value>> {
     if is_aware(a) != is_aware(b) {
-        return None;
+        return Err(ExcType::type_error_naive_aware("subtract", "datetimes"));
     }
-
-    let diff = i128::from(utc_micros(a)?) - i128::from(utc_micros(b)?);
-    let delta = timedelta::from_total_microseconds(diff).ok()?;
-    Some(Value::allocate(delta, heap))
+    let delta = utc_micros(a)
+        .zip(utc_micros(b))
+        .and_then(|(a, b)| timedelta::from_total_microseconds(i128::from(a) - i128::from(b)).ok());
+    Ok(delta.map(|delta| Value::allocate(delta, heap)))
 }
 
 /// Validates a `tzinfo` argument and extracts its timezone data plus heap identity.
@@ -1004,9 +1004,7 @@ impl<'h> PyTrait<'h> for HeapObjectRead<'h, DateTime> {
         let a = self.get(vm.heap);
         let b = other.get(vm.heap);
         if is_aware(a) != is_aware(b) {
-            // Comparing offset-naive and offset-aware datetimes has no ordering
-            // in CPython (it raises `TypeError`), so report it as incomparable.
-            return Ok(CmpOrder::Incomparable);
+            return Err(ExcType::type_error_naive_aware("compare", "datetimes"));
         }
         // Both sides compare on an integer microsecond count — always ordered.
         if is_aware(a) {
@@ -1078,7 +1076,7 @@ impl<'h> PyTrait<'h> for HeapObjectRead<'h, DateTime> {
             Some(HeapReadOutput::DateTime(other)) => {
                 let value = self.get(vm.heap).clone();
                 let other = other.get(vm.heap).clone();
-                Ok(py_sub_datetime(&value, &other, vm.heap))
+                py_sub_datetime(&value, &other, vm.heap)
             }
             Some(HeapReadOutput::TimeDelta(other)) => {
                 let value = self.get(vm.heap).clone();

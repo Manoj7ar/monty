@@ -1138,6 +1138,13 @@ pub(crate) trait ExcTypeExt: Sized {
         .into()
     }
 
+    /// Ordering or subtracting a naive `datetime` or `time` against an aware one:
+    /// `can't compare offset-naive and offset-aware datetimes`.
+    #[must_use]
+    fn type_error_naive_aware(op: &str, kind: &str) -> RunError {
+        Self::type_error(format_args!("can't {op} offset-naive and offset-aware {kind}"))
+    }
+
     /// Creates a simple TypeError with a custom message.
     #[must_use]
     fn type_error(msg: impl fmt::Display) -> RunError {

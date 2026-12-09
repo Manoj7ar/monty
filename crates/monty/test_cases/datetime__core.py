@@ -138,30 +138,25 @@ assert datetime.datetime(2024, 1, 1, 12, 0, tzinfo=datetime.timezone.utc) == dat
     2024, 1, 1, 13, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=1))
 )
 
-# TODO(datetime): restore once compare/subtract error semantics are finalized without VM-specific branching.
-# try:
-#     aware < naive
-#     assert False, 'aware < naive should raise TypeError'
-# except TypeError as e:
-#     assert str(e) == "can't compare offset-naive and offset-aware datetimes", (
-#         'aware/naive ordering message should match CPython'
-#     )
-#
-# try:
-#     1 > 'x'
-#     assert False, 'int > str should raise TypeError'
-# except TypeError as e:
-#     assert str(e) == "'>' not supported between instances of 'int' and 'str'", (
-#         'ordering TypeError should include the actual operator'
-#     )
-#
-# try:
-#     aware - naive
-#     assert False, 'aware - naive should raise TypeError'
-# except TypeError as e:
-#     assert str(e) == "can't subtract offset-naive and offset-aware datetimes", (
-#         'aware/naive subtraction message should match CPython'
-#     )
+# ordering or subtracting across awareness raises, in either direction
+for compare in (
+    lambda: aware < naive,
+    lambda: naive >= aware,
+    lambda: max(aware, naive),
+    lambda: sorted([naive, aware]),
+):
+    try:
+        compare()
+        assert False, 'expected TypeError'
+    except TypeError as e:
+        assert str(e) == "can't compare offset-naive and offset-aware datetimes"
+
+for subtract in (lambda: aware - naive, lambda: naive - aware):
+    try:
+        subtract()
+        assert False, 'expected TypeError'
+    except TypeError as e:
+        assert str(e) == "can't subtract offset-naive and offset-aware datetimes"
 
 # === astimezone between fixed offsets ===
 # conversions to an explicit zone need no local zone, so they agree on any host

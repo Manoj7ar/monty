@@ -138,9 +138,15 @@ assert str(t_utc) == '12:30:00+00:00'
 assert str(t_plus1) == '12:30:00+01:00'
 assert t_utc.isoformat() == '12:30:00+00:00'
 
-# aware and naive never compare equal
+# aware and naive never compare equal, and cannot be ordered
 assert (time(12, 30) == t_utc) is False
 assert (time(12, 30) != t_utc) is True
+for compare in (lambda: time(12, 30) < t_utc, lambda: t_utc >= time(12, 30), lambda: sorted([t_utc, time(1)])):
+    try:
+        compare()
+        assert False, 'expected TypeError'
+    except TypeError as e:
+        assert str(e) == "can't compare offset-naive and offset-aware times"
 
 # aware times compare on their offset-adjusted clock, so different zones can be equal
 assert t_utc == time(12, 30, tzinfo=timezone(timedelta(0)))
