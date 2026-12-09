@@ -476,6 +476,30 @@ assert '  hello  '.strip(None) == 'hello'
 assert '  hello  '.lstrip(None) == 'hello  '
 assert '  hello  '.rstrip(None) == '  hello'
 
+# === non-str arguments raise each method's own TypeError ===
+for call, message in [
+    (lambda: 'hello'.find(1), 'find() argument 1 must be str, not int'),
+    (lambda: 'hello'.rfind(None), 'rfind() argument 1 must be str, not None'),
+    (lambda: 'hello'.index([], 1), 'index() argument 1 must be str, not list'),
+    (lambda: 'hello'.rindex(b'l'), 'rindex() argument 1 must be str, not bytes'),
+    (lambda: 'hello'.count(1, 0, 2), 'count() argument 1 must be str, not int'),
+    (lambda: 'hello'.partition(1), 'must be str, not int'),
+    (lambda: 'hello'.rpartition(None), 'must be str, not NoneType'),
+    (lambda: 'hello'.strip(1), 'strip arg must be None or str'),
+    (lambda: 'hello'.lstrip(b'h'), 'lstrip arg must be None or str'),
+    (lambda: 'hello'.rstrip(1), 'rstrip arg must be None or str'),
+    (lambda: 'hello'.removeprefix(None), 'removeprefix() argument must be str, not None'),
+    (lambda: 'hello'.removesuffix(1), 'removesuffix() argument must be str, not int'),
+    (lambda: 'hi'.center(6, 1), 'The fill character must be a unicode character, not int'),
+    (lambda: 'hi'.ljust(6, None), 'The fill character must be a unicode character, not NoneType'),
+    (lambda: 'hi'.rjust(6, b'-'), 'The fill character must be a unicode character, not bytes'),
+]:
+    try:
+        call()
+        assert False, 'expected TypeError'
+    except TypeError as exc:
+        assert str(exc) == message
+
 # === Phase 8: Keyword argument tests ===
 
 # split with keyword args

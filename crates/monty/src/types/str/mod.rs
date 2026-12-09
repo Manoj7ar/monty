@@ -5,7 +5,7 @@ mod heap_str;
 mod inline_str;
 mod iterator;
 
-use std::{fmt::Write, iter, mem, ops::Range, str, str::FromStr};
+use std::{borrow::Cow, fmt::Write, iter, mem, ops::Range, str, str::FromStr};
 
 pub(crate) use heap_str::HeapStr;
 pub(crate) use inline_str::InlineStr;
@@ -1122,7 +1122,9 @@ impl<'h> PyAttrs<'h> for PyStr<'h> {
     fn removeprefix(s: &PyStr<'h>, args: ArgValues, vm: &mut VM<'h>) -> RunResult<Value> {
         let prefix_value = args.get_one_arg("str.removeprefix", vm.heap)?;
         defer_drop!(prefix_value, vm);
-        let prefix = extract_string_arg(prefix_value, vm)?;
+        let prefix = extract_string_arg(prefix_value, vm, |vm| {
+            ExcType::type_error_remove_affix_arg("removeprefix", cpython_arg_name(prefix_value, vm))
+        })?;
 
         let s = s.as_str(vm);
         let result = s.strip_prefix(&prefix).unwrap_or(s).to_owned();
@@ -1137,7 +1139,9 @@ impl<'h> PyAttrs<'h> for PyStr<'h> {
     fn removesuffix(s: &PyStr<'h>, args: ArgValues, vm: &mut VM<'h>) -> RunResult<Value> {
         let suffix_value = args.get_one_arg("str.removesuffix", vm.heap)?;
         defer_drop!(suffix_value, vm);
-        let suffix = extract_string_arg(suffix_value, vm)?;
+        let suffix = extract_string_arg(suffix_value, vm, |vm| {
+            ExcType::type_error_remove_affix_arg("removesuffix", cpython_arg_name(suffix_value, vm))
+        })?;
 
         let s = s.as_str(vm);
         let result = s.strip_suffix(&suffix).unwrap_or(s).to_owned();
@@ -1244,7 +1248,9 @@ impl<'h> PyAttrs<'h> for PyStr<'h> {
     fn partition(s: &PyStr<'h>, args: ArgValues, vm: &mut VM<'h>) -> RunResult<Value> {
         let sep_value = args.get_one_arg("str.partition", vm.heap)?;
         defer_drop!(sep_value, vm);
-        let sep = extract_string_arg(sep_value, vm)?;
+        let sep = extract_string_arg(sep_value, vm, |vm| {
+            ExcType::type_error_sep_must_be_str(sep_value.py_type_name(vm))
+        })?;
 
         if sep.is_empty() {
             return Err(ExcType::value_error_empty_separator());
@@ -1271,7 +1277,9 @@ impl<'h> PyAttrs<'h> for PyStr<'h> {
     fn rpartition(s: &PyStr<'h>, args: ArgValues, vm: &mut VM<'h>) -> RunResult<Value> {
         let sep_value = args.get_one_arg("str.rpartition", vm.heap)?;
         defer_drop!(sep_value, vm);
-        let sep = extract_string_arg(sep_value, vm)?;
+        let sep = extract_string_arg(sep_value, vm, |vm| {
+            ExcType::type_error_sep_must_be_str(sep_value.py_type_name(vm))
+        })?;
 
         if sep.is_empty() {
             return Err(ExcType::value_error_empty_separator());
@@ -1742,7 +1750,9 @@ fn parse_search_args<'h>(
     defer_drop!(pos, vm);
     match pos.as_slice() {
         [sub_value, bounds @ ..] if bounds.len() <= 2 => {
-            let sub = extract_string_arg(sub_value, vm)?;
+            let sub = extract_string_arg(sub_value, vm, |vm| {
+                ExcType::type_error_bad_arg_pos(short_name(method), 1, "str", cpython_arg_name(sub_value, vm))
+            })?;
             let range = string_search_range(s, bounds, vm)?;
             Ok((sub, range))
         }
@@ -1761,12 +1771,21 @@ fn string_search_range<'h>(s: &PyStr<'h>, bounds: &[Value], vm: &mut VM<'h>) -> 
     search_range(bounds.first(), bounds.get(1), length, vm)
 }
 
-/// Extracts a string from a Value, returning an error if not a string.
-fn extract_string_arg(value: &Value, vm: &mut VM<'_>) -> RunResult<String> {
-    value
-        .as_str(vm)
-        .map(str::to_owned)
-        .ok_or_else(|| ExcType::type_error("expected str"))
+/// Extracts a string from a Value, raising the `TypeError` built by `type_error` for any other type.
+///
+/// Each method words this error differently in CPython, so the caller supplies it.
+fn extract_string_arg(value: &Value, vm: &VM<'_>, type_error: impl FnOnce(&VM<'_>) -> RunError) -> RunResult<String> {
+    value.as_str(vm).map(str::to_owned).ok_or_else(|| type_error(vm))
+}
+
+/// The type name CPython's argument parser reports for `value`: `None` rather than `NoneType`.
+fn cpython_arg_name<'a>(value: &Value, vm: &'a VM<'_>) -> Cow<'a, str> {
+    value.py_type_heap(vm.heap).cpython_arg_name(vm.heap, vm.interns)
+}
+
+/// The bare method name CPython puts in argument errors: `find` for `str.find`.
+fn short_name(method: &str) -> &str {
+    method.strip_prefix("str.").unwrap_or(method)
 }
 
 /// Extracts an integer from a Value, returning an error if not an integer.
@@ -1805,7 +1824,9 @@ fn parse_strip_arg(method: &str, args: ArgValues, vm: &mut VM<'_>) -> RunResult<
         Some(Value::None) => Ok(None), // Explicit None means default whitespace
         Some(v) => {
             defer_drop!(v, vm);
-            let result = extract_string_arg(v, vm)?;
+            let result = extract_string_arg(v, vm, |_| {
+                ExcType::type_error(format_args!("{} arg must be None or str", short_name(method)))
+            })?;
             Ok(Some(result))
         }
     }
@@ -2019,7 +2040,9 @@ fn parse_justify_args(method: &str, args: ArgValues, vm: &mut VM<'_>) -> RunResu
             } else {
                 usize::try_from(w).unwrap_or(usize::MAX)
             };
-            let fill_str = extract_string_arg(fillchar_value, vm)?;
+            let fill_str = extract_string_arg(fillchar_value, vm, |vm| {
+                ExcType::type_error_fillchar_type(fillchar_value.py_type_name(vm))
+            })?;
             if bytecount::num_chars(fill_str.as_bytes()) != 1 {
                 return Err(ExcType::type_error_fillchar_must_be_single_char());
             }

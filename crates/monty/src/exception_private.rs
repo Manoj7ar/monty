@@ -2443,6 +2443,28 @@ pub(crate) trait ExcTypeExt: Sized {
         SimpleException::new_msg(ExcType::ValueError, "empty separator").into()
     }
 
+    /// `str.removeprefix` / `str.removesuffix` given a non-`str`:
+    /// `removeprefix() argument must be str, not int`.
+    #[must_use]
+    fn type_error_remove_affix_arg(method: &str, got: impl fmt::Display) -> RunError {
+        Self::type_error(format_args!("{method}() argument must be str, not {got}"))
+    }
+
+    /// `str.partition` / `str.rpartition` given a non-`str` separator: `must be str, not int`.
+    #[must_use]
+    fn type_error_sep_must_be_str(got: impl fmt::Display) -> RunError {
+        Self::type_error(format_args!("must be str, not {got}"))
+    }
+
+    /// A justify method given a non-`str` fill character:
+    /// `The fill character must be a unicode character, not int`.
+    #[must_use]
+    fn type_error_fillchar_type(got: impl fmt::Display) -> RunError {
+        Self::type_error(format_args!(
+            "The fill character must be a unicode character, not {got}"
+        ))
+    }
+
     /// Creates a TypeError for fillchar argument that is not a single character.
     ///
     /// Matches CPython's format: `TypeError: The fill character must be exactly one character long`
